@@ -1,0 +1,26 @@
+FetchOpenCasesWithIcmDetails(_managers = ['_managers'])
+| where isnotempty(['_selectedIcM']) and IcM in (['_selectedIcM'])
+| where isnotempty(DiscussionHistory)
+| mv-expand DiscussionItem = DiscussionHistory
+| extend 
+    CommentTime = todatetime(DiscussionItem.CommentTime),
+    CommentCause = tostring(DiscussionItem.CommentCause),
+    RawComment = tostring(DiscussionItem.UserComment)
+| where CommentTime >= ago(10d)
+| extend Clean1 = replace_regex(RawComment, "<img .*?>", "[ImageScrubbed]")
+| extend Clean2 = replace_regex(Clean1, "<br ?/?>", "\n")
+| extend Clean3 = replace_regex(Clean2, "<.*?>", "")
+| extend CleanComment = trim(" ", Clean3)
+// 🔹 HTML decode & cleanup
+| extend CleanComment = replace_string(CleanComment, "&nbsp;", " ")
+| extend CleanComment = replace_string(CleanComment, "&quot;", "\"")
+| extend CleanComment = replace_string(CleanComment, "&lt;", "<")
+| extend CleanComment = replace_string(CleanComment, "&gt;", ">")
+| extend CleanComment = replace_string(CleanComment, "&amp;", "&")
+| extend CleanComment = replace_string(CleanComment, "\n", " ")
+| extend CleanComment = replace_string(CleanComment, "\t", " ")
+| extend CleanComment = trim(" ", CleanComment)
+| extend Comment = substring(CleanComment, 0, 300)
+| project 
+    Date=CommentTime, Comment = CleanComment, Cause=CommentCause
+| order by Date desc
